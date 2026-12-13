@@ -1,5 +1,5 @@
 import { base64url } from 'multiformats/bases/base64'
-import { type RefinementCtx, ZodIssueCode } from 'zod'
+import { type RefinementCtx, ZodIssueCode, z } from 'zod'
 
 export type Simplify<T> = { [K in keyof T]: T[K] } & {}
 export type Override<T, V> = Simplify<V & Omit<T, keyof V>>
@@ -122,11 +122,11 @@ type SegmentedString<
 /**
  * @example
  * ```ts
- * const jwtSchema = z.string().superRefine(segmentedStringRefinementFactory(3))
+ * const jwtSchema = z.string().transform(segmentedStringTransform(3))
  * type Jwt = z.infer<typeof jwtSchema> // `${string}.${string}.${string}`
  * ```
  */
-export const segmentedStringRefinementFactory = <C extends number>(
+export const segmentedStringTransform = <C extends number>(
   count: C,
   minPartLength = 2,
 ) => {
@@ -137,14 +137,14 @@ export const segmentedStringRefinementFactory = <C extends number>(
   const minTotalLength = count * minPartLength + (count - 1)
   const errorPrefix = `Invalid JWT format`
 
-  return (data: string, ctx: RefinementCtx): data is SegmentedString<C> => {
+  return (data: string, ctx: RefinementCtx) => {
     if (data.length < minTotalLength) {
       ctx.issues.push({
         input: data,
         code: ZodIssueCode.custom,
         message: `${errorPrefix}: too short`,
       })
-      return false
+      return z.NEVER
     }
     let currentStart = 0
     for (let i = 0; i < count - 1; i++) {
@@ -155,7 +155,7 @@ export const segmentedStringRefinementFactory = <C extends number>(
           code: ZodIssueCode.custom,
           message: `${errorPrefix}: expected ${count} segments, got ${i + 1}`,
         })
-        return false
+        return z.NEVER
       }
       if (nextDot - currentStart < minPartLength) {
         ctx.issues.push({
@@ -163,7 +163,7 @@ export const segmentedStringRefinementFactory = <C extends number>(
           code: ZodIssueCode.custom,
           message: `${errorPrefix}: segment ${i + 1} is too short`,
         })
-        return false
+        return z.NEVER
       }
       currentStart = nextDot + 1
     }
@@ -173,7 +173,7 @@ export const segmentedStringRefinementFactory = <C extends number>(
         code: ZodIssueCode.custom,
         message: `${errorPrefix}: too many segments`,
       })
-      return false
+      return z.NEVER
     }
     if (data.length - currentStart < minPartLength) {
       ctx.issues.push({
@@ -181,9 +181,9 @@ export const segmentedStringRefinementFactory = <C extends number>(
         code: ZodIssueCode.custom,
         message: `${errorPrefix}: last segment is too short`,
       })
-      return false
+      return z.NEVER
     }
-    return true
+    return data as SegmentedString<C>
   }
 }
 
